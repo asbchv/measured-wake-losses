@@ -46,7 +46,8 @@ def effect(d: pd.DataFrame, x: str) -> tuple:
 
 
 def dose_boot(d: pd.DataFrame, x: str, n: int = 500, weeks: int = 2, rng=None) -> dict:
-    """Slopes and effect with a moving-block bootstrap over 2-week blocks of calendar weeks."""
+    """Slopes and effect with a block bootstrap: non-overlapping 2-week blocks of calendar weeks, drawn with
+    replacement."""
     rng = rng or np.random.default_rng(2026)
     d = d.reset_index(drop=True)
     ws = d.week.dt.start_time

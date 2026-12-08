@@ -9,12 +9,16 @@ What it fetches
                                            -> <data_dir>/raw/elexon/boalf/YYYY-MM.csv
   4. PN     physical notifications (the farm's own planned output)
                                            -> <data_dir>/raw/elexon/pn/YYYY-MM.csv
+  5. MELS   maximum export limits (declared available capacity; needed for the main specification)
+                                           -> <data_dir>/raw/elexon/mels/YYYY-MM.csv
 
 Run from the project root:
     python scripts/01_download_elexon.py --list-only          # step 1, then look at bmunits_wind.csv
     python scripts/01_download_elexon.py --start 2016-01 --end 2026-10
 
-The download is resumable: months already on disk are skipped.
+The download is resumable: months already on disk are skipped. A month is written only when every
+request for it succeeded; a month with any failed unit is left out (and listed in the error log), so the
+next run fetches it again instead of keeping an incomplete file.
 By default it takes every transmission-connected wind unit (ID starts with "T_").
 Use --units T_HOWAO-1 T_HOWBO-1 ... to restrict it.
 """
@@ -117,22 +121,23 @@ def log_error(msg: str) -> None:
 
 def fetch_chunk(dataset, chunk, base_params, label):
     """One call for the whole chunk; if Elexon rejects it, fall back to one call per unit
-    so a single bad unit ID does not cost the other 19."""
+    so a single bad unit ID does not cost the other 19. Returns (responses, number of failed units)."""
     try:
-        return [get_json(DATASETS[dataset], base_params + [("bmUnit", u) for u in chunk])]
+        return [get_json(DATASETS[dataset], base_params + [("bmUnit", u) for u in chunk])], 0
     except ApiError as exc:
         if len(chunk) == 1:
             log_error(f"{dataset} {label} {chunk[0]}: {exc}")
-            return []
+            return [], 1
         log_error(f"{dataset} {label} chunk {chunk[0]}..{chunk[-1]} rejected ({exc}); trying unit by unit")
-    out = []
+    out, failed = [], 0
     for u in chunk:
         try:
             out.append(get_json(DATASETS[dataset], base_params + [("bmUnit", u)]))
         except ApiError as exc:
             log_error(f"{dataset} {label} {u}: {exc}")
+            failed += 1
         time.sleep(PAUSE_S)
-    return out
+    return out, failed
 
 
 def download(dataset: str, units: list[str], start: str, end: str, suffix: str = "") -> None:
@@ -143,15 +148,19 @@ def download(dataset: str, units: list[str], start: str, end: str, suffix: str =
         if target.exists():
             continue
         base = period_params(dataset, t0, t1)
-        frames = []
+        frames, failed = [], 0
         n_chunks = -(-len(units) // UNITS_PER_CALL)
         for k, i in enumerate(range(0, len(units), UNITS_PER_CALL), 1):
             print(f"\r{dataset} {label}: request {k}/{n_chunks} ...", end="", flush=True)
-            for data in fetch_chunk(dataset, units[i:i + UNITS_PER_CALL], base, label):
-                if data:
-                    frames.append(pd.DataFrame(data))
+            got, bad = fetch_chunk(dataset, units[i:i + UNITS_PER_CALL], base, label)
+            failed += bad
+            frames += [pd.DataFrame(data) for data in got if data]
             time.sleep(PAUSE_S)
         print("\r" + " " * 60 + "\r", end="", flush=True)
+        if failed:
+            # an incomplete month must not be written: a later run would skip it as done
+            log_error(f"{dataset} {label}: {failed} unit request(s) failed, month left for the next run")
+            continue
         if not frames:
             # nothing came back: do not write a file, so the next run tries this month again
             log_error(f"{dataset} {label}: no data, month left for the next run")
@@ -166,7 +175,7 @@ def main() -> None:
     ap.add_argument("--start", default="2016-01")
     ap.add_argument("--end", default="2026-10")
     ap.add_argument("--units", nargs="*", help="BM unit IDs; default: all T_ wind units")
-    ap.add_argument("--datasets", nargs="*", default=["b1610", "boalf", "pn"], choices=list(DATASETS))
+    ap.add_argument("--datasets", nargs="*", default=["b1610", "boalf", "pn", "mels"], choices=list(DATASETS))
     ap.add_argument("--list-only", action="store_true")
     ap.add_argument("--suffix", default="", help="write to <dataset>_<suffix>/ (to add units to a finished download)")
     a = ap.parse_args()

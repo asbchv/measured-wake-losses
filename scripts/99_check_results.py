@@ -1,10 +1,15 @@
 """Check that a fresh run reproduces the numbers quoted in paper/paper.md.
 
-    python scripts/99_check_results.py   (after steps 06-17)
+    python scripts/99_check_results.py                 (after steps 06-17)
+    python scripts/99_check_results.py --stored-only   (compare the tables shipped in results/, no run)
 
 Each check reads one value from results/ and compares it with the value in the paper. Bootstrap seeds are
 fixed, so point estimates and intervals should match to rounding; the tolerance allows for last-digit
 rounding only. A failure means the data or the code changed - update the paper, not the tolerance.
+
+A check passes only if its table was written after the hourly panel was built, so tables left over from an
+earlier run (or shipped with the repository) cannot pass for a fresh run. --stored-only drops that
+condition, to check the shipped tables against the paper without the data.
 """
 import sys
 from pathlib import Path
@@ -47,9 +52,18 @@ CHECKS = [
 
 
 def main() -> int:
+    stored_only = "--stored-only" in sys.argv[1:]
+    built = None if stored_only else (C.PANEL.stat().st_mtime if C.PANEL.exists() else None)
+    if not stored_only and built is None:
+        print(f"no hourly panel at {C.PANEL}: run steps 06-17 first, or use --stored-only")
+        return 1
     fails = 0
     for desc, file, where, col, quoted, tol in CHECKS:
         try:
+            if built is not None and (R / file).stat().st_mtime < built:
+                print(f"STALE {desc:48s} {file} is older than the hourly panel: re-run its step")
+                fails += 1
+                continue
             d = pd.read_csv(R / file)
             for k, v in where.items():
                 d = d[d[k] == v]
@@ -59,7 +73,8 @@ def main() -> int:
             got, ok = f"missing ({type(e).__name__})", False
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'}  {desc:48s} paper {quoted:>9}  run {got}")
-    print(f"\n{len(CHECKS) - fails} of {len(CHECKS)} checks passed")
+    mode = "stored tables, not re-run" if stored_only else "tables written after the current panel"
+    print(f"\n{len(CHECKS) - fails} of {len(CHECKS)} checks passed ({mode})")
     return 1 if fails else 0
 
 

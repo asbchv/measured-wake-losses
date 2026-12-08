@@ -29,8 +29,11 @@ PARTS = ["west", "centre", "east"]
 
 
 def era5_point(farm: str = "hornsea1") -> pd.DataFrame:
-    z = zipfile.ZipFile(C.RAW / "era5" / "points" / f"{farm}.zip")
-    return pd.read_csv(io.BytesIO(z.read(z.namelist()[0])), parse_dates=["valid_time"])
+    base = C.RAW / "era5" / "points" / farm
+    if base.with_suffix(".zip").exists():
+        z = zipfile.ZipFile(base.with_suffix(".zip"))
+        return pd.read_csv(io.BytesIO(z.read(z.namelist()[0])), parse_dates=["valid_time"])
+    return pd.read_csv(base.with_suffix(".csv"), parse_dates=["valid_time"])
 
 
 def climate(years=C.VALUATION_YEARS) -> np.ndarray:

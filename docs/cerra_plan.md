@@ -40,6 +40,10 @@ Same approach and decision rule for (a) the western Hornsea 1 unit (T_HOWAO-1), 
 gradient as a second quantity and the centre and east units reported without a decision; and (b) Moray East's
 pre/post test and MEL-dose slope, run once CERRA covers the Moray windows.
 
+Note added after the analysis: the plan's "moving-block bootstrap" was implemented, here as in the main
+estimate, as a block bootstrap with consecutive, non-overlapping two-week blocks drawn with replacement. The
+term in the plan is kept as written.
+
 ## Result
 `python scripts/15_cerra.py` -> `results/cerra_main.csv`, `results/cerra_units.csv`, `results/cerra_moray.csv`.
 CERRA covers 2020-01 to 2026-08. Hornsea 1: pre 100 weeks, post 169 weeks (2022-08 to 2025-12).

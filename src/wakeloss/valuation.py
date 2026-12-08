@@ -4,11 +4,17 @@ Hour by hour, the expected energy of the affected farm (pre-event sector x 0.5 m
 availability, as in the estimate) is multiplied by the estimated relative loss in the hours where the
 neighbour is upwind and the wind is 5-11 m/s. Hours with a system-operator instruction are left out: that
 energy was not going to be sold. Each lost MWh is valued three ways:
-  market  : the hourly market index price (MID, APX day-ahead) - what the electricity was worth
+  market  : the market index price (MID) of the hour - a volume-weighted price of short-term trades on the
+            APX/EPEX exchange, what the electricity was worth
   owner   : the CfD strike for the day (LCCC daily actuals) where the unit is under its CfD, MID before;
             in hours where the contract suspends the difference payment, the market price
-  top-up  : strike minus MID where the difference payment applies - what levy-payers no longer pay
-owner = market + top-up. MID stands in for the hourly CfD reference price (both GB day-ahead hourly).
+  top-up  : strike minus the reference price where the difference payment applies - what levy-payers no
+            longer pay
+owner = market + top-up. The CfD pays against its own reference price (for these contracts the
+intermittent market reference price, IMRP, set from day-ahead hourly prices), which is not published by the
+hour. The main valuation uses MID as the hourly reference price (reference="mid"); the alternative
+(reference="imrp") takes LCCC's daily generation-weighted IMRP for the farm, so the top-up is strike minus
+that day's IMRP and the owner gets MID plus that top-up.
 Negative-price rules: AR2 contracts (Moray East) get no difference payment in hours inside a run of six or
 more negative-price hours; Hornsea 1's 2014 Investment Contracts predate AR1 and are taken to have no such
 rule (an assumption; its size is reported).
@@ -83,13 +89,17 @@ def cfd_daily(prefix: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     d["date"] = d.date.dt.normalize()
     g = d.groupby("date").apply(lambda x: pd.Series({
         "strike": np.average(x.Strike_Price_GBP_Per_MWh, weights=x.CFD_Generation_MWh.clip(lower=0) + 1e-9),
-        "cfd_gen": x.CFD_Generation_MWh.sum()}), include_groups=False)
+        "cfd_gen": x.CFD_Generation_MWh.sum(),
+        "imrp": np.average(x.Weighted_IMRP_GBP_Per_MWh.fillna(x.Market_Reference_Price_GBP_Per_MWh),
+                           weights=x.CFD_Generation_MWh.clip(lower=0) + 1e-9)}), include_groups=False)
     share = d.pivot_table(index="date", columns="CfD_ID", values="CFD_Generation_MWh", aggfunc="sum").fillna(0)
     return g, share
 
 
-def value(p: pd.DataFrame, h: pd.DataFrame, farm: str, hours_per_row: float = 1.0) -> pd.DataFrame:
-    """Add market, owner and top-up values (GBP) per hour for each of pt/lo/hi."""
+def value(p: pd.DataFrame, h: pd.DataFrame, farm: str, hours_per_row: float = 1.0,
+          reference: str = "mid") -> pd.DataFrame:
+    """Add market, owner and top-up values (GBP) per hour for each of pt/lo/hi. reference: the CfD reference
+    price, "mid" (the hour's MID, main) or "imrp" (LCCC daily generation-weighted IMRP; MID where missing)."""
     ctr = CONTRACTS[farm]
     g, _ = cfd_daily(ctr["cfd"])
     h = h.merge(g, left_on="date", right_index=True, how="left")
@@ -98,13 +108,14 @@ def value(p: pd.DataFrame, h: pd.DataFrame, farm: str, hours_per_row: float = 1.
     h["under_cfd"] = h.strike.notna()
     h["suspended"] = h.under_cfd & h.neg6 if ctr["neg_rule"] == "6h" else False
     h["paid"] = h.under_cfd & ~h.suspended
-    h["owner_price"] = np.where(h.paid, h.strike, h.price)
+    ref = h.imrp.fillna(h.price) if reference == "imrp" else h.price
+    h["owner_price"] = np.where(h.paid, h.price + (h.strike - ref), h.price)
     for lab in ["pt", "lo", "hi"]:
         L = hours_per_row * h[f"loss_{lab}"]
         h[f"gwh_{lab}"] = L / 1e3
         h[f"market_{lab}"] = L * h.price / 1e6
         h[f"owner_{lab}"] = L * h.owner_price / 1e6
-        h[f"topup_{lab}"] = np.where(h.paid, L * (h.strike - h.price), 0.0) / 1e6
+        h[f"topup_{lab}"] = np.where(h.paid, L * (h.strike - ref), 0.0) / 1e6
     return h
 
 

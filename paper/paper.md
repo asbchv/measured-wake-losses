@@ -171,8 +171,9 @@ rated speed (about 12–13 m/s) a wake no longer reduces output.
 
 ### 3.4 Uncertainty
 
-Confidence intervals come from a moving-block bootstrap over calendar weeks: blocks of two weeks, resampling
-the same blocks for Hornsea 1 and the controls so that common weather stays together. Block lengths of 1 to 13
+Confidence intervals come from a block bootstrap over calendar weeks: the weeks are cut into consecutive,
+non-overlapping blocks of two weeks, and blocks are drawn with replacement, the same blocks for Hornsea 1 and
+the controls so that common weather stays together. Block lengths of 1 to 13
 weeks are compared. Random seeds are fixed, so every number in this paper is reproduced exactly by the code;
 intervals from separate bootstrap runs of the same point estimate differ in the last digit.
 
@@ -214,13 +215,17 @@ outage hours.
 
 Each lost MWh is valued in three ways:
 
-- **Market value:** the hourly market index price (MID, APX day-ahead).
+- **Market value:** the market index price (MID) of the hour, a volume-weighted price of short-term trades
+  on the APX/EPEX exchange published by Elexon.
 - **Owner revenue:** the CfD strike price for the day, from LCCC daily actuals, where the difference payment
   applies.
-- **CfD top-up:** strike minus market price. This is the payment levy-payers no longer make, so owner revenue
-  equals market value plus top-up.
+- **CfD top-up:** strike minus the reference price. This is the payment levy-payers no longer make, so owner
+  revenue equals market value plus top-up.
 
-The MID stands in for the hourly CfD reference price; both are GB day-ahead hourly prices.
+The CfD pays against its own reference price: for these contracts the intermittent market reference price
+(IMRP), set from day-ahead hourly prices. It is not published by the hour, so the main valuation uses the MID
+of each hour as the reference price. As a check, the top-up is also computed against LCCC's daily
+generation-weighted IMRP for the farm (Section 5).
 
 Moray East's AR2 contract suspends the difference payment in hours that belong to a run of six or more
 negative-price hours; this rule is applied. Hornsea 1's 2014 Investment Contracts predate the first auction
@@ -511,6 +516,10 @@ The contracts change who carries the loss. Moray East's 2019 auction strike (£7
 below the market price. Its owner loses about the market value, and the wake slightly raises levy costs.
 Moray East's commissioning months are scaled by Moray West's monthly declared availability.
 
+The reference price changes little. With the top-up computed against LCCC's daily generation-weighted IMRP
+instead of the hourly MID, the owner's loss is £12.3 m a year instead of £12.1 m, and the top-up £6.9 m
+instead of £6.7 m (`results/valuation_summary.csv`).
+
 Negative-price rules change little:
 
 - **Moray East (AR2 six-hour rule):** only 0.1–0.8 GWh a year of the loss falls in suspended hours, which
@@ -668,7 +677,10 @@ redistributed. The scripts download them from their sources: Elexon BMRS (no key
 Climate Data Store (ERA5 and CERRA; a free account and API key are needed) and the LCCC data portal.
 `scripts/06_build_panel.py` builds the hourly panel. Steps 10–17 produce every table in `results/`,
 `scripts/20_figures.py` produces the figures, and `scripts/99_check_results.py` checks that a fresh run
-reproduces the numbers quoted in this paper.
+reproduces the numbers quoted in this paper; it accepts only tables written after the current panel was
+built. `environment.lock.yml` gives the exact package versions of the verified runs. The analysis from the
+downloaded raw data (steps 06–20) has been reproduced on two machines, Linux and Windows, with identical
+tables; a download of all raw data from scratch into an empty folder has not yet been repeated.
 
 Data licences and attribution:
 

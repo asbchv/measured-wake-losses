@@ -3,8 +3,8 @@
 gap      = actual/expected in the exposure sectors minus actual/expected in all other sectors
 DiD      = gap(post) - gap(pre) at the treated farm
 triple   = DiD at the treated farm minus the same DiD at the pooled control farms
-Inference: moving-block bootstrap over calendar weeks (default 2-week blocks), resampling the same blocks for
-the treated farm and the controls, so common weather is kept together.
+Inference: block bootstrap over calendar weeks: consecutive, non-overlapping blocks (default 2 weeks) drawn
+with replacement, the same blocks for the treated farm and the controls, so common weather is kept together.
 """
 import numpy as np
 import pandas as pd
@@ -45,7 +45,7 @@ def _blocks(index: pd.DatetimeIndex, weeks: int) -> np.ndarray:
 
 
 def block_boot(stat, A, B, weeks: int = 2, n: int = C.N_BOOT, rng=RNG):
-    """Moving-block bootstrap of stat(weeks_a, weeks_b) over the week-start indexes A and B.
+    """Block bootstrap (non-overlapping blocks) of stat(weeks_a, weeks_b) over the week-start indexes A and B.
     Returns (point, ci95_lo, ci95_hi)."""
     pt = stat(A, B)
     ba, bb = _blocks(A, weeks), _blocks(B, weeks)

@@ -33,11 +33,15 @@ def prepare(p: pd.DataFrame, farm: str, pre: tuple, upwind: list, ws: tuple = C.
     h = h.dropna(subset=["ws100"]).copy()
     h["cf"] = h.mwh / h.capacity_mw
     h = h[~((h.cf < 0.02) & (h.ws100 >= 6))]
-    if availability == "mel" and h.mel_ratio.notna().mean() > 0.9:
+    if availability == "mel":
+        cover = h.mel_ratio.notna().mean()
+        if cover <= 0.9:          # never switch specification silently
+            raise ValueError(f"{farm}: declared availability (MEL) covers only {cover:.0%} of clean hours; "
+                             "check the MELS download, or pass availability='proxy' explicitly")
         full = h.mel_ratio.quantile(0.95)
         h["avail"] = (h.mel_ratio / full).clip(upper=1.0)
         h = h[h.avail >= 0.5]
-    elif availability:
+    elif availability == "proxy":
         a = availability_proxy(h, pre)
         h["avail"] = h.time.dt.to_period("Q").map(a).fillna(1.0).values
     else:

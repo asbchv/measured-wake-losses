@@ -40,7 +40,8 @@ every later hour without the neighbour's wake. The analysis keeps only hours tha
 
 In those hours, the change of actual/expected in the sectors facing the neighbour, relative to the other
 sectors, is compared before and after the neighbour arrived. The same change at control farms with no new
-neighbour is subtracted. Confidence intervals come from a moving-block bootstrap over calendar weeks.
+neighbour is subtracted. Confidence intervals come from a block bootstrap over calendar weeks
+(non-overlapping two-week blocks, drawn with replacement).
 
 ## Data
 
@@ -63,7 +64,7 @@ Dryad check is optional. Put the Dryad CSV files in `<data_dir>/raw/dryad/`, or 
 ## Reproducing
 
 ```
-conda env create -f environment.yml
+conda env create -f environment.yml        # or environment.lock.yml for the exact versions of the verified runs
 conda activate measured-wake-losses
 cp config/local.example.toml config/local.toml   # set data_dir and, for ERA5/CERRA, the CDS key
 ```
@@ -72,7 +73,7 @@ Run the steps in order. Each script says at the top what it reads and writes.
 
 | Step | Script | Output |
 |---|---|---|
-| Download | `01_download_elexon.py`, `02_download_prices.py`, `03_download_era5.py`, `04_download_cerra.py`, `05_download_lccc.py` | `<data_dir>/raw/` |
+| Download | `01_download_elexon.py` (B1610, BOALF, PN, MELS), `02_download_prices.py`, `03_download_era5.py`, `04_download_cerra.py`, `05_download_lccc.py` | `<data_dir>/raw/` |
 | Panel | `06_build_panel.py` | `<data_dir>/interim/panel_hourly.parquet`, `results/data_dryad_check.csv` |
 | Main estimate | `10_main_estimate.py` | `results/main_estimate.csv`, event study, gap by year |
 | Robustness | `11_robustness.py` | controls, availability, curve validation, filters, synthetic control |
@@ -83,9 +84,16 @@ Run the steps in order. Each script says at the top what it reads and writes.
 | Energy and money | `16_valuation.py` | GWh, market value, CfD revenue |
 | Moray | `17_moray.py` | Moray East tests and dose-response |
 | Figures | `20_figures.py` | `paper/figures/` |
-| Check | `99_check_results.py` | compares a fresh run with the numbers in the paper |
+| Check | `99_check_results.py` | compares a fresh run with the numbers in the paper (`--stored-only`: the shipped tables, without data) |
 
-Bootstrap seeds are fixed, so a fresh run reproduces the tables in `results/` exactly. `tools/` holds two
+Bootstrap seeds are fixed, so a fresh run reproduces the tables in `results/` exactly. The check accepts only
+tables written after the current panel was built, so tables shipped with the repository cannot pass for a
+fresh run. The downloads refuse to save an incomplete month, and the panel stops if the MELS
+(declared-availability) files are missing, so a partial download cannot silently change the specification.
+
+What has been verified: steps 06–20 from the downloaded raw data, on Linux and on Windows, give identical
+tables and 25 of 25 checks. A download of all raw data from scratch into an empty folder has not yet been
+repeated. `tools/` holds two
 helpers for the Copernicus queue: `cds_queue.py` lists or cancels your requests, and `cds_availability.py`
 shows which months the CDS holds.
 

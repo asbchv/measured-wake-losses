@@ -27,8 +27,8 @@ def effect(file: str, col: str, label: str, value_col: str = "estimate_pp") -> t
     return r[value_col] / 100, r.ci95_lo / 100, r.ci95_hi / 100
 
 
-def summarise(p, h, label, eff, hours_per_row=1.0, total_expected=None) -> dict:
-    y = V.annual_mean(V.by_year(V.value(p, h, H["farm"], hours_per_row)))
+def summarise(p, h, label, eff, hours_per_row=1.0, total_expected=None, reference="mid") -> dict:
+    y = V.annual_mean(V.by_year(V.value(p, h, H["farm"], hours_per_row, reference)))
     out = {"estimate": label, "effect_pp": round(100 * eff[0], 1),
            "GWh": round(y.gwh_pt, 1), "GWh_lo": round(y.gwh_hi, 1), "GWh_hi": round(y.gwh_lo, 1),
            "GBPm_market": round(y.market_pt, 2), "GBPm_market_lo": round(y.market_hi, 2),
@@ -74,6 +74,9 @@ def main() -> None:
                         ("Hornsea 1 alone (DiD)", "Hornsea 1 alone (DiD)")]:
         eff = effect("main_estimate.csv", "specification", spec)
         summ.append(summarise(p, V.hourly_loss(p, H, eff), label, eff, total_expected=total))
+        if spec.startswith("Main"):
+            summ.append(summarise(p, V.hourly_loss(p, H, eff), "main, CfD top-up against LCCC daily IMRP", eff,
+                                  total_expected=total, reference="imrp"))
     for k, spec in enumerate(["hours 0, 3, 6, ...", "hours 1, 4, 7, ...", "hours 2, 5, 8, ..."]):
         eff = effect("hour_subsamples.csv", "specification", spec)
         q = p[p.time.dt.hour % 3 == k]

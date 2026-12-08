@@ -121,7 +121,9 @@ def prices() -> pd.DataFrame:
 def mels() -> pd.DataFrame:
     f = sorted((RAW / "elexon/mels").glob("*.csv"))
     if not f:
-        return pd.DataFrame(columns=["farm", "t_end", "mel"])
+        raise FileNotFoundError(
+            f"no MELS files in {RAW / 'elexon/mels'}: the main specification scales expected output by declared "
+            "availability (MEL). Run: python scripts/01_download_elexon.py --datasets mels")
     x = read_months("mels", ["bmUnit", "settlementDate", "settlementPeriod", "levelFrom", "levelTo",
                              "notificationTime", "notificationSequence"])
     x["t_end"] = half_hour_key(x)
@@ -136,9 +138,15 @@ def mels() -> pd.DataFrame:
 
 def era5() -> pd.DataFrame:
     parts = []
-    for f in sorted((RAW / "era5/points").glob("*.zip")):
-        z = zipfile.ZipFile(f)
-        d = pd.read_csv(io.BytesIO(z.read(z.namelist()[0])), parse_dates=["valid_time"])
+    files = sorted((RAW / "era5/points").glob("*.zip")) + sorted((RAW / "era5/points").glob("*.csv"))
+    if not files:
+        raise FileNotFoundError(f"no ERA5 point files in {RAW / 'era5/points'}: run scripts/03_download_era5.py")
+    for f in files:                      # the CDS returns either a zip holding one CSV or the CSV itself
+        if f.suffix == ".zip":
+            z = zipfile.ZipFile(f)
+            d = pd.read_csv(io.BytesIO(z.read(z.namelist()[0])), parse_dates=["valid_time"])
+        else:
+            d = pd.read_csv(f, parse_dates=["valid_time"])
         d["era5_point"] = f.stem
         parts.append(d)
     d = pd.concat(parts, ignore_index=True).rename(columns={"valid_time": "time"})
